@@ -76,6 +76,8 @@ DDDと合わせて使うことが多いのですが、今回はAndroid(iOS)に�
 
 実際の手順とは少し違いますが、初心者でも始めやすいと感じるおすすめの手順は以下です。
 用語に関しては、独自解釈でつけている部分がありますが、各ステップで説明します。
+[お前らがModelと呼ぶアレをなんと呼ぶべきか。近辺の用語(EntityとかVOとかDTOとか)について整理しつつ考える
+](https://qiita.com/takasek/items/70ab5a61756ee620aee6)が参考になります
 
 1. DTOの作成
 2. Domain Objectの作成
@@ -285,3 +287,5 @@ TBD
 ## Reference
 * [The Clean Architecture](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html)
 * [solid+cqs+dry](https://speakerdeck.com/kgmyshin/solid-plus-cqs-plus-dry)
+* [お前らがModelと呼ぶアレをなんと呼ぶべきか。近辺の用語(EntityとかVOとかDTOとか)について整理しつつ考える
+](https://qiita.com/takasek/items/70ab5a61756ee620aee6)
