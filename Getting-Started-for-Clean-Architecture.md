@@ -84,7 +84,7 @@ DDDと合わせて使うことが多いのですが、今回はAndroid(iOS)に�
 5. UseCaseの作成
 6. ViewModelの作成
 
-1. DTOの作成
+#### 1. DTOの作成
 [Sample該当箇所](https://github.com/neonankiti/CleanArchitectureSample/blob/master/app/src/main/java/com/finc/cleanarchitecturesample/MainActivity.kt#L88)
 
 存在するべきmodule: dataモジュール
@@ -100,7 +100,7 @@ DTOについて説明します。DTOとはData Transfer Objectの意味です。
 大体のClean Architectureのサンプル実装では、DTOとDomain Objectの区別があまり説明されておらず実装するタイミングで迷うため明確に名前をつけています。
 
 
-2. Domain Objectの作成
+#### 2. Domain Objectの作成
 
 [Sample該当箇所](https://github.com/neonankiti/CleanArchitectureSample/blob/master/app/src/main/java/com/finc/cleanarchitecturesample/MainActivity.kt#L146-L152)
 
@@ -125,40 +125,161 @@ SOLIDのSRP原則が近いと思います。
 特に難しい部分はないと思いますが、ここで注意するべきは、先ほどのDTOとは明確に区別するべきということです。
 (DDDでいう腐敗防止層の考え方を取り入れています。腐敗防止層の必要/不要論に対する議論があれば別途したいですが、私は経験上、大体のチームには必要という結論に至っています。)
 
-3. Repositoryの作成
-[Sample該当箇所]()
+#### 3. Repositoryの作成
+[Sample該当箇所](https://github.com/neonankiti/CleanArchitectureSample/blob/master/app/src/main/java/com/finc/cleanarchitecturesample/MainActivity.kt#L156-L159)
 
 存在するべきmodule: domainモジュール
 
-```
+```UserRepository.kt
+interface UserRepository {
+    fun getUser(id: String): Single<User>
+    fun saveUser(user: User): Completable
+}
 ```
 
-4. DataStore/RepositoryImplの作成
-[Sample該当箇所]()
+Repositoryはインターフェースです。
+Repositoryの責務は、特定のDomain Objectに対するCRUD操作です。(今回はUserのDomain Object)
+
+ここで注意するべきは、Repositoryが扱っていいオブジェクトは2に記載した`Domain Object`のみです。
+domainモジュールという一番内側のレベルに存在するため、他のオブジェクトは意識出来ません。
+
+DTOとDomain Objectを明確に分離した理由はここにあります。
+特に初学者向けには分離しておかないと、混乱したり、依存性を間違えてしまう可能性が高いです。
+
+#### 4. DataStore/RepositoryImplの作成
+[Sample該当箇所](https://github.com/neonankiti/CleanArchitectureSample/blob/master/app/src/main/java/com/finc/cleanarchitecturesample/MainActivity.kt#L90-L136)
 
 存在するべきmodule: **dataモジュール**
 
-```
+```datastore&repositoryimpl.kt
+class UserLocalDataStore(val localDataStoredSystem: Any) {
+
+    fun fetchUser(id: String): Single<UserDTO> {
+        TODO("room should be any local data stored system in Android. Room is recommended for RDBS.")
+    }
+
+    fun saveUser(user: UserDTO): Completable {
+        TODO("you need to write the impl for saving user data in local data stored system.")
+    }
+}
+
+class UserRemoteDataStore(val httpClient: Any) {
+
+    fun fetchUser(id: String): Single<UserDTO> {
+        TODO("you need to write api call here with http client")
+    }
+
+    fun postUser(user: UserDTO): Completable {
+        TODO("you need to write api call here with http client")
+    }
+}
+
+class UserRepositoryImpl(
+    private val localDataStore: UserLocalDataStore,
+    private val remoteDataStore: UserRemoteDataStore
+) : UserRepository {
+
+    override fun getUser(id: String): Single<User> {
+        return localDataStore.fetchUser(id)
+            .concatWith { remoteDataStore.fetchUser(id) }
+            .map { User(it.id, it.firstName, it.lastName) }
+            .singleOrError()
+    }
+
+    override fun saveUser(user: User): Completable {
+        val userDTO: UserDTO = UserDTO(user.id, user.firstName, user.lastName)
+        return remoteDataStore.postUser(userDTO)
+            .andThen(localDataStore.saveUser(userDTO))
+    }
+}
 ```
 
-5. UseCaseの作成
-[Sample該当箇所]()
+DataStoreは具体的なデータ取得先の実装を指します。
+端末内のDBにもなり得ますし、Httpクライアントを介したネットワークデータにもなり得ます。
+特定のデータスキーマに依存するデータ取得を実装可能なクラスです。
+
+このサンプルでは、UserLocalDataStoreとUserRemoteDataStoreの二つを作成しています。
+
+※一般的なClean Architectureサンプルでは、UserDataStoreというインターフェースを作成し、UserLocalDataStoreとUserRemoteDataStoreの二つに実装することが多いですが、個人的な経験では、ここは抽象化しようがしまいがそこまで影響が大きくないので、今回のサンプルではインターフェースを作っていません
+
+この実装はなんのためのものかイメージつきにくいので具体例を元に説明してみます。
+
+例えば、メディア機能を実装しているアプリケーションがあるとします。
+アプリを起動するとメディアの一覧画面が表示され、スクロールが可能です。(某FacebookみたいなUIを想像してください)
+メディアコンテンツのデータ取得にはAPIを利用しています。
+しかし、APIのレイテンシーが大きく、一覧データの取得に3秒の時間がかかるため、ユーザー体験は最悪です。
+APIを改善するのはもちろんのこと、メディアコンテンツを端末内にキャッシュしておけば、3秒まではそのコンテンツを出しておけばユーザーを待たせることはありません。
+このような実装は、DataStoreを複数実装すると簡単に向き先を入れ替えられます。
+また、appモジュール(ui層)ではRepositoryを参照して呼び出すため、RepositoryImpl内でどのような実装が行われていようが、関心の対象ではないため、変更に強いです。
+
+#### 5. UseCaseの作成
+[Sample該当箇所](https://github.com/neonankiti/CleanArchitectureSample/blob/master/app/src/main/java/com/finc/cleanarchitecturesample/MainActivity.kt#L163-L190)
 
 存在するべきmodule: domainモジュール
 
-```
+```UserUseCase.kt
+class UserUseCase(private val userRepository: UserRepository) {
+
+    private val compositeDisposable = CompositeDisposable()
+    private val userSavedProcessor: BehaviorProcessor<Boolean> = BehaviorProcessor.create()
+    val userSaved: Flowable<Boolean> = userSavedProcessor
+
+    fun likeUser(user: User) {
+        compositeDisposable.add(
+            userRepository.saveUser(user)
+                .subscribeOn(Schedulers.io())
+                .subscribe({
+                    userSavedProcessor.onNext(true)
+                }, {
+                    userSavedProcessor.onNext(false)
+                    print(it)
+                })
+        )
+    }
+
+    fun dislikeUser() {
+        TODO("same as likeUser()")
+    }
+
+    fun dispose() {
+        compositeDisposable.dispose()
+    }
+}
 ```
 
-6. ViewModelの作成
-[Sample該当箇所]()
+UseCaseは、特定のドメイン領域における操作を表現します。
+UseCaseにおいて重要なことは、UseCaseのメソッドは返り値を返さない操作を実行しているということです。
+UseCaseはドメイン操作により、ステートを変更するが、ステートの変更の監視はViewModelに任せます。
+
+
+#### 6. ViewModelの作成
+[Sample該当箇所](https://github.com/neonankiti/CleanArchitectureSample/blob/master/app/src/main/java/com/finc/cleanarchitecturesample/MainActivity.kt#L66-L80)
 
 存在するべきmodule: appモジュール
 
-```
+```UserViewModel.kt
+class UserViewModel(private val userUseCase: UserUseCase) : ViewModel() {
+
+    val userSaved: LiveData<Boolean> =
+        LiveDataReactiveStreams.fromPublisher(userUseCase.userSaved)
+
+    fun click(user: User) {
+        userUseCase.likeUser(user)
+    }
+
+    override fun onCleared() {
+        userUseCase.dispose()
+        super.onCleared()
+    }
+}
 ```
 
+ViewModelは、ドメイン操作によるステートの変更を監視し、変更があればUIに伝えます。
+ドメイン操作とドメイン操作によるステートの監視を分離することが重要です。
 
 ### 実際のサービスに適用(TBD)
+
+TBD
 
 
 ## Reference
